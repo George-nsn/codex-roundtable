@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime data and credentials
+data/*
+!data/.gitkeep
+!data/README.md
+*.log
+.env
+.env.*
+*.pem
+*.key
+secrets.json
+state.json
+
+# Browser profiles and generated databases
+*-profile/
+chrome-profile/
+edge-profile-*/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f7f5f0">
+  <title>Codex 圆桌 · 多 AI 协作</title>
+  <link rel="stylesheet" href="/static/styles.css?v=20261126-14">
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <div class="mobile-backdrop" id="mobile-backdrop" data-action="toggle-sidebar"></div>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">✳</div>
+        <div class="brand-copy">
+          <div class="brand-title">Codex 圆桌</div>
+          <div class="brand-sub">MULTI-AI · LOCAL EXECUTION</div>
+        </div>
+        <button class="icon-btn mobile-only" data-action="toggle-sidebar" aria-label="关闭侧栏">×</button>
+      </div>
+
+      <button class="new-chat-btn" data-action="new-conversation">
+        <span class="plus">＋</span>
+        <span>新建圆桌</span>
+        <span class="new-chat-key">N</span>
+      </button>
+
+      <section class="side-section conversations-section">
+        <div class="side-label">
+          <span>会话</span>
+          <span class="count-badge" id="conv-count">0</span>
+        </div>
+        <div class="conversation-list" id="conversation-list"></div>
+      </section>
+
+      <section class="side-section members-section">
+        <div class="side-label">
+          <span>AI 成员</span>
+          <button class="mini-btn" data-action="new-persona" title="添加成员">＋</button>
+        </div>
+        <div class="persona-list" id="persona-list"></div>
+      </section>
+
+      <div class="sidebar-footer">
+        <button class="footer-btn usage-footer-btn" id="usage-nav-btn" data-action="open-usage">
+          <span class="footer-icon">▥</span>
+          <span class="usage-footer-copy">
+            <span>用量统计</span>
+            <small id="usage-summary">当前会话 · 0 tokens</small>
+          </span>
+        </button>
+        <div class="sidebar-footer-row">
+          <button class="footer-btn" data-action="settings">
+            <span class="footer-icon">⚙</span>
+            <span>设置</span>
+          </button>
+          <div class="connection" id="connection-state">
+            <i></i><span>连接中</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="chat-main">
+      <section class="chat-view" id="chat-view">
+        <header class="chat-header">
+          <button class="icon-btn mobile-only" data-action="toggle-sidebar" aria-label="打开侧栏">☰</button>
+          <div class="chat-title-wrap">
+            <input id="conv-title" class="conv-title" aria-label="会话标题" maxlength="80">
+            <div class="chat-subline">
+              <span class="live-dot"></span>
+              <span id="conv-topic">选择一个会话开始</span>
+            </div>
+          </div>
+          <div class="header-actions">
+            <div class="participant-stack" id="participant-stack"></div>
+            <div class="run-pill idle" id="run-pill"><span></span>空闲</div>
+            <button class="icon-btn" data-action="open-memory" title="记忆中枢">◫</button>
+            <button class="icon-btn" data-action="edit-conversation" title="编辑圆桌">⋯</button>
+            <button class="icon-btn" data-action="toggle-inspector" title="执行面板">▤</button>
+          </div>
+        </header>
+
+        <div class="roundtable-bar">
+          <div class="roundtable-copy">
+            <span class="eyebrow">ROUNDTABLE</span>
+            <span id="roundtable-hint">每位成员是一个独立 Codex 线程</span>
+          </div>
+          <div class="roundtable-controls">
+            <button class="workspace-chip" id="conv-workspace" data-action="edit-conversation" title="切换本会话工作区">
+              <span class="ws-icon">📁</span>
+              <span id="conv-workspace-label">全局工作区</span>
+            </button>
+            <label class="compact-select">
+              <span>轮数</span>
+              <select id="rounds-select">
+                <option value="1">1 轮</option>
+                <option value="2" selected>2 轮</option>
+                <option value="3">3 轮</option>
+                <option value="5">5 轮</option>
+              </select>
+            </label>
+            <button class="ghost-btn" data-action="export">导出</button>
+            <button class="ghost-btn hidden" id="host-review-btn" data-action="host-review">主理人评估</button>
+            <button class="ghost-btn handoff-btn" id="handoff-btn" data-action="handoff">交给 Codex</button>
+            <button class="primary-btn" id="start-btn" data-action="start-auto">▶ 开始自由对话</button>
+            <button class="ghost-btn hidden" id="pause-btn" data-action="toggle-pause">❚❚ 暂停</button>
+            <button class="danger-btn hidden" id="stop-btn" data-action="stop-auto">■ 停止</button>
+          </div>
+        </div>
+
+        <div class="messages" id="messages" aria-live="polite"></div>
+
+        <div class="composer-wrap">
+          <div class="composer">
+            <div class="composer-top">
+              <label class="select-wrap">
+                <span class="select-caption">发送给</span>
+                <select id="recipient-select"></select>
+              </label>
+              <button class="mode-toggle" id="work-toggle" data-action="toggle-work">
+                <span class="mode-dot"></span>
+                <span>允许执行</span>
+              </button>
+              <span class="composer-note" id="composer-note">聊天模式 · 只读工作区</span>
+            </div>
+            <div class="mention-popover hidden" id="mention-popover" role="listbox" aria-label="选择要 @ 的成员"></div>
+            <textarea id="composer-input" rows="1" placeholder="输入主题、问题，或给某位成员派活…"></textarea>
+            <div class="composer-bottom">
+              <span class="kbd-hint">Enter 发送 · Shift+Enter 换行</span>
+              <button class="send-btn" id="send-btn" data-action="send">
+                <span>发送</span><span class="send-arrow">↑</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="usage-view hidden" id="usage-view">
+        <header class="usage-header">
+          <button class="icon-btn" data-action="close-usage" title="返回对话">←</button>
+          <div>
+            <div class="eyebrow">USAGE</div>
+            <h1>用量统计</h1>
+          </div>
+          <div class="usage-header-note">金额为按模型单价计算的估算值</div>
+        </header>
+        <div class="usage-scroll">
+          <div class="usage-filters">
+            <label class="field">
+              <span>会话</span>
+              <select id="usage-conversation-select"></select>
+            </label>
+            <label class="field">
+              <span>角色</span>
+              <select id="usage-persona-select"></select>
+            </label>
+            <label class="field">
+              <span>轮次</span>
+              <select id="usage-round-select"></select>
+            </label>
+          </div>
+          <div id="usage-content"></div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="inspector" id="inspector">
+      <div class="inspector-head">
+        <div>
+          <div class="eyebrow">LIVE WORKSPACE</div>
+          <h3>执行面板</h3>
+        </div>
+        <button class="icon-btn" data-action="toggle-inspector" title="收起">×</button>
+      </div>
+
+      <section class="inspector-section">
+        <div class="inspector-label">当前运行</div>
+        <div class="run-card" id="run-card"></div>
+      </section>
+
+      <section class="inspector-section grow">
+        <div class="inspector-label">实时事件</div>
+        <div class="event-log" id="event-log"></div>
+      </section>
+
+      <section class="inspector-section">
+        <div class="inspector-label">工作区</div>
+        <div class="workspace-card">
+          <code id="workspace-path">—</code>
+          <div class="workspace-meta" id="workspace-meta">Codex CLI</div>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <div class="inspector-label inspector-label-row">
+          <span>文件改动</span>
+          <span class="inspector-count" id="file-change-count">0</span>
+        </div>
+        <div class="file-change-list" id="file-change-list"></div>
+      </section>
+
+      <section class="inspector-section">
+        <div class="inspector-label">长期记忆</div>
+        <div class="memory-mini" id="memory-mini">
+          <div class="memory-mini-top"><b>滚动摘要</b><span id="memory-mini-meta">尚未加载</span></div>
+          <div class="memory-mini-stats" id="memory-mini-stats"></div>
+          <button class="ghost-btn memory-open-btn" data-action="open-memory">打开记忆中枢</button>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <div class="inspector-label">子代理</div>
+        <div class="subagent-list" id="subagent-list"></div>
+      </section>
+
+      <section class="inspector-section">
+        <div class="inspector-label inspector-label-row">
+          <span>本会话成员</span>
+          <button class="mini-btn" data-action="add-participant" title="添加成员">＋</button>
+        </div>
+        <div class="inspector-personas" id="inspector-personas"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <dialog class="modal memory-modal" id="memory-dialog">
+    <div class="modal-card memory-modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">MEMORY LEDGER</div>
+          <h2>记忆中枢</h2>
+          <p class="memory-lead">滚动摘要、角色长期记忆卡、钉住消息，以及 SQLite FTS5 + 本地向量 + 时间知识图谱。原始对话始终保留，可随时核对来源。</p>
+        </div>
+        <button type="button" class="icon-btn" data-close="memory-dialog">×</button>
+      </div>
+      <div class="memory-stats" id="memory-stats"></div>
+      <div class="memory-tabs" id="memory-tabs">
+        <button class="memory-tab active" data-action="memory-tab" data-memory-tab="summary">会议摘要</button>
+        <button class="memory-tab" data-action="memory-tab" data-memory-tab="personas">角色记忆卡</button>
+        <button class="memory-tab" data-action="memory-tab" data-memory-tab="preview">注入预览</button>
+        <button class="memory-tab" data-action="memory-tab" data-memory-tab="log">日志与时间线</button>
+      </div>
+      <div class="memory-body">
+        <section class="memory-panel active" data-memory-panel="summary">
+          <div class="memory-panel-head">
+            <div><b>会议滚动摘要</b><small id="memory-summary-meta">每 8 条新消息自动增量更新</small></div>
+            <div class="memory-head-actions">
+              <button class="text-mini-btn" data-action="memory-summarize">立即总结</button>
+              <button class="text-mini-btn" data-action="memory-refresh">刷新</button>
+            </div>
+          </div>
+          <label class="memory-field">
+            <span>摘要正文</span>
+            <textarea id="memory-summary-text" rows="9" placeholder="还没有摘要。点击「立即总结」生成。"></textarea>
+          </label>
+          <div class="memory-grid-2">
+            <label class="memory-field"><span>关键决策（每行一条）</span><textarea id="memory-decisions-input" rows="7"></textarea></label>
+            <label class="memory-field"><span>未解决问题</span><textarea id="memory-questions-input" rows="7"></textarea></label>
+            <label class="memory-field"><span>约束</span><textarea id="memory-constraints-input" rows="7"></textarea></label>
+            <label class="memory-field"><span>术语 / 定义</span><textarea id="memory-glossary-input" rows="7"></textarea></label>
+          </div>
+          <div class="memory-pin-box">
+            <div class="memory-relations-title">钉住的消息</div>
+            <div class="memory-pin-list" id="memory-pin-list"></div>
+          </div>
+          <div class="memory-actions">
+            <button class="primary-btn" data-action="memory-save-summary">保存编辑</button>
+            <button class="ghost-btn" data-action="memory-rebuild">从原始对话重建</button>
+            <button class="ghost-btn danger-text" data-action="memory-clear">清空记忆</button>
+          </div>
+        </section>
+
+        <section class="memory-panel" data-memory-panel="personas">
+          <div class="memory-panel-head">
+            <div><b>每个角色的长期记忆卡</b><small>角色只看到自己的卡片，不共享私密备注</small></div>
+            <select id="memory-persona-select" class="memory-select"></select>
+          </div>
+          <label class="memory-field"><span>角色焦点</span><input id="memory-persona-focus" placeholder="这个角色长期关注什么"></label>
+          <label class="memory-field"><span>私密备注 / 用户补充</span><textarea id="memory-persona-notes" rows="4" placeholder="只注入给这个角色"></textarea></label>
+          <div class="memory-grid-2">
+            <label class="memory-field"><span>已知事实</span><textarea id="memory-persona-facts" rows="7"></textarea></label>
+            <label class="memory-field"><span>承诺</span><textarea id="memory-persona-commitments" rows="7"></textarea></label>
+            <label class="memory-field"><span>支持的决定</span><textarea id="memory-persona-decisions" rows="7"></textarea></label>
+            <label class="memory-field"><span>待办</span><textarea id="memory-persona-tasks" rows="7"></textarea></label>
+          </div>
+          <div class="memory-actions">
+            <button class="primary-btn" data-action="memory-save-persona">保存角色记忆卡</button>
+            <span class="memory-hint">协作关系由系统根据 @ 和成员互动自动累计。</span>
+          </div>
+          <div class="memory-relations" id="memory-persona-relations"></div>
+        </section>
+
+        <section class="memory-panel" data-memory-panel="preview">
+          <div class="memory-panel-head">
+            <div><b>注入预览</b><small>这是下一次发言/派活时真正放进提示词的记忆块</small></div>
+            <div class="memory-preview-controls">
+              <select id="memory-preview-persona" class="memory-select"></select>
+              <input id="memory-preview-query" placeholder="可选：模拟本轮问题">
+              <button class="text-mini-btn" data-action="memory-preview">生成预览</button>
+            </div>
+          </div>
+          <div class="memory-inject-stats" id="memory-inject-stats"></div>
+          <pre class="memory-preview-text" id="memory-preview-text">点击「生成预览」查看注入内容。</pre>
+        </section>
+
+        <section class="memory-panel" data-memory-panel="log">
+          <div class="memory-panel-head"><div><b>记忆时间线</b><small>决策、问题和更新记录按时间排列</small></div></div>
+          <div class="memory-timeline" id="memory-timeline"></div>
+          <div class="memory-panel-head sub"><div><b>写入日志</b><small>本地 events.jsonl</small></div></div>
+          <div class="memory-events" id="memory-events"></div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="export-dialog">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">EXPORT</div>
+          <h2>导出聊天记录</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="export-dialog">×</button>
+      </div>
+      <p class="export-lead">导出当前圆桌的完整记录，包含角色、消息、工具调用、耗时和 Token 使用量。</p>
+      <div class="export-options">
+        <button type="button" class="export-option" data-action="export-md">
+          <b>Markdown</b>
+          <small>适合归档、复习和粘贴进 Codex</small>
+        </button>
+        <button type="button" class="export-option" data-action="export-json">
+          <b>JSON</b>
+          <small>保留完整字段，适合脚本处理</small>
+        </button>
+      </div>
+      <button type="button" class="ghost-btn export-copy" data-action="export-copy">复制 Markdown 到剪贴板</button>
+      <div class="modal-foot">
+        <span class="modal-hint">导出文件会下载到浏览器默认下载目录</span>
+        <button type="button" class="primary-btn" data-close="export-dialog">完成</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog class="modal" id="settings-dialog">
+    <form id="settings-form" class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">CONFIGURATION</div>
+          <h2>运行设置</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="settings-dialog">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="field span-2">
+          <span>工作区目录</span>
+          <input name="workspace" placeholder="D:\projects\my-project" required>
+          <small>聊天模式只读；派活模式默认只允许写这个目录。</small>
+        </label>
+        <label class="field">
+          <span>Codex 可执行文件</span>
+          <input name="codex_bin" placeholder="codex">
+        </label>
+        <label class="field">
+          <span>CODEX_HOME</span>
+          <input name="codex_home" placeholder="%USERPROFILE%\.codex">
+        </label>
+        <label class="field">
+          <span>默认模型</span>
+          <input name="default_model" placeholder="留空则继承 Codex 配置">
+        </label>
+        <label class="field">
+          <span>派活沙箱</span>
+          <select name="work_sandbox">
+            <option value="workspace-write">workspace-write（推荐）</option>
+            <option value="read-only">read-only</option>
+            <option value="danger-full-access">danger-full-access（危险）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>单轮超时（秒）</span>
+          <input name="turn_timeout" type="number" min="30" max="1800">
+        </label>
+        <label class="field">
+          <span>Gemini 等待上限（秒）</span>
+          <input name="gemini_timeout" type="number" min="60" max="3600">
+          <small>Gemini 网页思考较慢时使用；默认 600 秒。</small>
+        </label>
+        <label class="field">
+          <span>发言间隔（秒）</span>
+          <input name="turn_delay" type="number" min="0" max="30" step="0.5">
+        </label>
+        <label class="field">
+          <span>上下文消息数</span>
+          <input name="max_context_messages" type="number" min="4" max="80">
+        </label>
+        <label class="field">
+          <span>记忆摘要阈值</span>
+          <input name="memory_summary_threshold" type="number" min="2" max="50">
+          <small>新增多少条消息后自动滚动总结。</small>
+        </label>
+        <div class="field span-2 usage-pricing-field">
+          <span>用量金额</span>
+          <div class="usage-pricing-head">
+            <label>
+              <span>币种</span>
+              <select name="usage_currency">
+                <option value="CNY">人民币 CNY</option>
+                <option value="USD">美元 USD</option>
+              </select>
+            </label>
+            <small>单价按每百万 Token 填写；留空表示未配置。</small>
+          </div>
+          <div class="price-table" id="price-table"></div>
+        </div>
+        <label class="field span-2">
+          <span>Gemini 浏览器路径（可选）</span>
+          <input name="gemini_browser_path" placeholder="留空自动检测 Edge / Chrome">
+        </label>
+        <div class="field span-2 gemini-account-box">
+          <span>Gemini 网页账号</span>
+          <div class="gemini-login-row">
+            <button type="button" class="ghost-btn" data-action="gemini-login">打开 Google 登录</button>
+            <span class="gemini-status" id="gemini-status">未登录</span>
+          </div>
+          <small>登录后自动抓取 __Secure-1PSID / __Secure-1PSIDTS，保存在本机 data/secrets.json，不会显示在界面。</small>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-hint">配置保存在本地 data/state.json</span>
+        <button type="submit" class="primary-btn">保存设置</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="persona-dialog">
+    <form id="persona-form" class="modal-card">
+      <input type="hidden" name="id">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">PERSONA</div>
+          <h2 id="persona-dialog-title">编辑成员</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="persona-dialog">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="field field-emoji">
+          <span>头像</span>
+          <input name="emoji" maxlength="8" placeholder="🤖">
+        </label>
+        <label class="field">
+          <span>名字</span>
+          <input name="name" placeholder="例如：安全专家" required>
+        </label>
+        <label class="field">
+          <span>主题色</span>
+          <input name="color" type="color" value="#7c9cff">
+        </label>
+        <label class="field span-2">
+          <span>角色设定</span>
+          <textarea name="role" rows="6" placeholder="这个成员负责什么、关注什么、说话风格如何…" required></textarea>
+        </label>
+        <label class="field">
+          <span>Provider</span>
+          <select name="provider" id="persona-provider">
+            <option value="codex">Codex（本机）</option>
+            <option value="gemini_web">Gemini 网页版</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>单次发言字数</span>
+          <input name="max_chars" type="number" min="100" max="3000">
+        </label>
+        <div class="field span-2">
+          <span>发言模式</span>
+          <div class="speak-mode-grid" id="speak-mode-row"></div>
+          <input type="hidden" name="speak_mode">
+          <small id="speak-mode-help">控制这个成员在自由对话中的发言时机。</small>
+        </div>
+        <div class="field span-2">
+          <span>文件权限（派活与本地执行）</span>
+          <div class="permission-grid check-grid">
+            <label title="允许读取工作区及本机文件；聊天模式始终只读。">
+              <input type="checkbox" name="file_permissions" value="read">
+              <span><b>可读</b><small>检查文件与运行只读命令</small></span>
+            </label>
+            <label title="允许在当前会话工作区内创建、修改和删除文件。">
+              <input type="checkbox" name="file_permissions" value="workspace_write">
+              <span><b>受限制的写入</b><small>仅可修改当前工作区</small></span>
+            </label>
+            <label title="允许访问整个本机文件系统，仅在信任该角色时启用。">
+              <input type="checkbox" name="file_permissions" value="full_write">
+              <span><b>完全写入</b><small>可修改工作区外文件</small></span>
+            </label>
+          </div>
+          <small>可多选。实际执行按所选最高权限生效；聊天模式仍固定为只读。</small>
+        </div>
+        <label class="check-field span-2" title="开启后，跨沙箱、网络访问或文件写入等敏感操作会暂停，并在主对话中等待你的确认。">
+          <input type="checkbox" name="require_approval">
+          <span>敏感操作需要我在主对话中确认</span>
+        </label>
+        <div class="field span-2 codex-only">
+          <span>模型</span>
+          <div class="model-picker" id="model-picker">
+            <button type="button" class="model-trigger" id="model-trigger">
+              <span class="model-trigger-copy">
+                <span id="model-trigger-main">继承 Codex 默认</span>
+                <span id="model-trigger-meta" class="model-trigger-meta"></span>
+              </span>
+              <span class="model-chevron">⌄</span>
+            </button>
+            <div class="model-panel hidden" id="model-panel">
+              <input type="search" class="model-search" id="model-search" placeholder="搜索模型…">
+              <div class="model-options" id="model-options"></div>
+            </div>
+          </div>
+          <input type="hidden" name="model">
+          <small id="model-help">留空 = 继承 Codex 默认模型</small>
+        </div>
+        <div class="field span-2 codex-only">
+          <span>思考强度</span>
+          <div class="effort-row" id="effort-row"></div>
+          <input type="hidden" name="reasoning_effort">
+          <small>对应 Codex 的 model_reasoning_effort；留空继承默认。</small>
+        </div>
+        <div class="field span-2 gemini-only hidden">
+          <span>Gemini 网页设置</span>
+          <div class="gemini-login-row">
+            <button type="button" class="ghost-btn" data-action="gemini-login">打开 Google 登录</button>
+            <span class="gemini-status" id="persona-gemini-status">未登录</span>
+          </div>
+          <small>登录一次后，所有 Gemini 角色共用账号；每个角色会使用独立的 Gemini 会话。</small>
+        </div>
+        <div class="field span-2 gemini-only hidden">
+          <span>Gemini 模型</span>
+          <div class="model-picker" id="gemini-model-picker">
+            <button type="button" class="model-trigger" id="gemini-model-trigger">
+              <span class="model-trigger-copy">
+                <span id="gemini-model-trigger-main">网页默认</span>
+                <span id="gemini-model-trigger-meta" class="model-trigger-meta"></span>
+              </span>
+              <span class="model-chevron">⌄</span>
+            </button>
+            <div class="model-panel hidden" id="gemini-model-panel">
+              <input type="search" class="model-search" id="gemini-model-search" placeholder="搜索 Gemini 模型…">
+              <div class="model-options" id="gemini-model-options"></div>
+            </div>
+          </div>
+          <input type="hidden" name="gemini_model">
+          <div class="inline-hint-row">
+            <small id="gemini-model-help">模型列表来自当前登录的 Gemini 网页；每个角色可使用不同模型。</small>
+            <button type="button" class="text-mini-btn" data-action="refresh-gemini-modes">从网页刷新模型</button>
+          </div>
+        </div>
+        <label class="field span-2 gemini-only hidden">
+          <span>Gem ID（可选）</span>
+          <input name="gemini_gem" placeholder="在 Gemini 网页创建 Gem 后粘贴 ID">
+        </label>
+        <div class="field span-2 gemini-only hidden">
+          <span>思考深度</span>
+          <div class="effort-row" id="gemini-thinking-row"></div>
+          <input type="hidden" name="gemini_thinking">
+          <small>默认 = 沿用网页当前设置；低 / 中 / 高对应 Gemini 网页的「思考等级」。</small>
+        </div>
+        <div class="field span-2 fallback-config">
+          <span>兜底模型（全模型）</span>
+          <select name="fallback_target" id="fallback-target-select"></select>
+          <div class="fallback-effort-row">
+            <span class="fallback-effort-label">兜底思考深度</span>
+            <select id="fallback-effort-select"></select>
+          </div>
+          <input type="hidden" name="fallback_provider">
+          <input type="hidden" name="fallback_model">
+          <input type="hidden" name="fallback_reasoning_effort">
+          <input type="hidden" name="fallback_gemini_thinking">
+          <small id="fallback-effort-help">主模型失败时自动切换。兜底目标的思考深度可单独设置。</small>
+        </div>
+        <label class="check-field" title="允许把任务派给这个角色的本地 Codex 线程执行">
+          <input type="checkbox" name="can_delegate">
+          <span>允许派活</span>
+        </label>
+        <label class="check-field" title="主理人可以评估任务难度、增删会议成员、调整发言模式">
+          <input type="checkbox" name="is_host">
+          <span>设为主理人</span>
+        </label>
+        <label class="check-field span-2" title="允许这个角色在回复中派生临时子代理">
+          <input type="checkbox" name="can_spawn_subagents">
+          <span>允许调用子代理</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="ghost-btn danger-text" id="delete-persona-btn">删除成员</button>
+        <button type="submit" class="primary-btn">保存成员</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="conversation-dialog">
+    <form id="conversation-form" class="modal-card">
+      <input type="hidden" name="id">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">ROUNDTABLE</div>
+          <h2 id="conversation-dialog-title">新建圆桌</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="conversation-dialog">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="field span-2">
+          <span>标题</span>
+          <input name="title" placeholder="例如：架构评审圆桌" required>
+        </label>
+        <label class="field span-2">
+          <span>讨论主题</span>
+          <textarea name="topic" rows="3" placeholder="这轮圆桌要解决什么问题？"></textarea>
+        </label>
+        <div class="field span-2">
+          <span>本会话工作区</span>
+          <div class="workspace-picker-row">
+            <input name="workspace" placeholder="留空则使用全局工作区">
+            <button type="button" class="text-mini-btn" data-action="pick-workspace">浏览…</button>
+            <button type="button" class="text-mini-btn" data-action="clear-conversation-workspace">跟随全局</button>
+          </div>
+          <small>只影响这个圆桌的 Codex 执行；Gemini 角色派活时也会使用这个目录。</small>
+        </div>
+        <div class="field span-2">
+          <span>参与成员</span>
+          <div class="check-grid" id="participant-checkboxes"></div>
+        </div>
+        <label class="check-field span-2" title="开始自由对话前，先让主理人评估是否需要调整成员">
+          <input type="checkbox" name="auto_host">
+          <span>开始自由对话前先让主理人评估团队</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="ghost-btn danger-text" id="delete-conversation-btn">删除会话</button>
+        <span class="modal-hint">至少选择 2 位成员才能自由对话</span>
+        <button type="submit" class="primary-btn">保存圆桌</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal workspace-modal" id="workspace-dialog">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">WORKSPACE</div>
+          <h2>选择工作区</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="workspace-dialog">×</button>
+      </div>
+      <div class="ws-browser-toolbar">
+        <input id="ws-path-input" class="ws-path-input" placeholder="输入或粘贴绝对路径，例如 D:\projects\demo">
+        <button type="button" class="ghost-btn" data-action="ws-go">转到</button>
+      </div>
+      <div class="ws-quick" id="ws-quick"></div>
+      <div class="ws-current">
+        <span>当前目录</span>
+        <code id="ws-current-path">—</code>
+      </div>
+      <div class="ws-list" id="ws-list"></div>
+      <div class="modal-foot">
+        <span class="modal-hint" id="ws-selected">进入目标目录后点「使用当前目录」</span>
+        <div class="ws-foot-actions">
+          <button type="button" class="ghost-btn" data-close="workspace-dialog">取消</button>
+          <button type="button" class="primary-btn" data-action="ws-use">使用当前目录</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="participant-dialog">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">MEMBERS</div>
+          <h2>添加会议成员</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="participant-dialog">×</button>
+      </div>
+      <p class="export-lead">把已有角色加入当前圆桌，或直接新建一个角色。编辑角色会修改角色本身，不只影响这个会话。</p>
+      <div class="participant-add-list" id="participant-add-list"></div>
+      <div class="modal-foot">
+        <button type="button" class="ghost-btn" data-action="new-persona-from-participant">＋ 新建角色</button>
+        <button type="button" class="primary-btn" data-close="participant-dialog">完成</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="delegate-dialog">
+    <form id="delegate-form" class="modal-card">
+      <input type="hidden" name="persona_id">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">DELEGATE TO CODEX</div>
+          <h2>派活给 <span id="delegate-persona-name">成员</span></h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="delegate-dialog">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="field span-2">
+          <span>任务描述</span>
+          <textarea name="task" rows="7" placeholder="例如：检查项目结构，找出启动失败的原因并直接修复；完成后运行测试。" required></textarea>
+          <small>将以 workspace-write 沙箱启动该成员自己的 Codex 线程，执行过程会显示在右侧面板。</small>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-hint">只在你信任的工作区里使用</span>
+        <button type="submit" class="primary-btn">开始执行</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="handoff-dialog">
+    <form id="handoff-form" class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">HANDOFF TO CODEX</div>
+          <h2>交给 Codex 接手</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="handoff-dialog">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="field span-2">
+          <span>补充要求（可选）</span>
+          <textarea name="instruction" rows="6" placeholder="留空则由 Codex 根据当前圆桌内容继续执行下一步。"></textarea>
+          <small>Codex 会在当前会话工作区中接手讨论，并把共识落实为实际改动。</small>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-hint">执行过程会显示在右侧面板</span>
+        <div class="ws-foot-actions">
+          <button type="button" class="ghost-btn" data-close="handoff-dialog">取消</button>
+          <button type="submit" class="primary-btn" id="handoff-submit-btn">交给 Codex</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal approval-modal" id="approval-dialog">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">HUMAN APPROVAL</div>
+          <h2>需要你的确认</h2>
+        </div>
+        <button type="button" class="icon-btn" data-action="approval-decision" data-decision="cancel">×</button>
+      </div>
+      <div class="approval-summary">
+        <p id="approval-reason">Codex 请求执行一项超出当前权限的操作。</p>
+        <pre class="approval-command" id="approval-command"></pre>
+        <div class="approval-meta">
+          <span id="approval-kind">操作</span>
+          <code id="approval-cwd"></code>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-hint">未处理时任务会保持等待，超时后自动取消</span>
+        <div class="ws-foot-actions">
+          <button type="button" class="ghost-btn" data-action="approval-decision" data-decision="decline">拒绝</button>
+          <button type="button" class="ghost-btn" id="approval-session-btn" data-action="approval-decision" data-decision="acceptForSession">本会话允许</button>
+          <button type="button" class="primary-btn" id="approval-accept-btn" data-action="approval-decision" data-decision="accept">允许本次</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js?v=20261126-14"></script>
+</body>
+</html>
